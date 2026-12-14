@@ -971,3 +971,55 @@ for (const [text, version] of [
 ]) {
   test(`shared version parsing: ${text}`, () => assert.equal(cliVersion(text!), version));
 }
+
+test("host-wide discovery covers a configured custom provider from its config.json entry", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agy-usage-config-"));
+  const previous = process.env.PASEO_HOME;
+  try {
+    const id = "better-paseo-antigravity-b";
+    await writeFile(
+      join(dir, "config.json"),
+      JSON.stringify({
+        agents: {
+          providers: {
+            [id]: {
+              command: [process.execPath, "-e", `console.log(process.env.REPORT)`, "--", "acp"],
+              env: { HOME: "/tmp/profile-b", REPORT: JSON.stringify(quota()), BETTER_PASEO_ANTIGRAVITY_HOST_USAGE: "1" },
+            },
+            "better-paseo-antigravity-x": { extends: "acp", command: ["agy", "acp"] },
+          },
+        },
+      }),
+    );
+    process.env.PASEO_HOME = dir;
+    const custom = new Usage().registration({ id, label: "Antigravity B" });
+    const accounts = await custom.discover({ kind: "global" });
+    assert.equal(accounts.length, 1);
+    const mainAccounts = await new Usage().registration().discover({
+      kind: "global",
+      launch: launchCode(output(quota(), 0), { HOME: "/tmp/main" }),
+    });
+    assert.notEqual(accounts[0]!.key, mainAccounts[0]!.key);
+    const report = await custom.fetch(accounts[0]!.input);
+    assert.equal(report.status, "available");
+    // Without the opt-in env the custom provider stays out of host-wide discovery.
+    const optOut = JSON.parse(await (await import("node:fs/promises")).readFile(join(dir, "config.json"), "utf8"));
+    delete optOut.agents.providers[id].env.BETTER_PASEO_ANTIGRAVITY_HOST_USAGE;
+    await writeFile(join(dir, "config.json"), JSON.stringify(optOut));
+    assert.deepEqual(await custom.discover({ kind: "global" }), []);
+    // Entries with `extends`, unknown ids and missing config never resolve a launch.
+    const ext = new Usage().registration({ id: "better-paseo-antigravity-x", label: "X" });
+    assert.deepEqual(await ext.discover({ kind: "global" }), []);
+    const missing = new Usage().registration({ id: "better-paseo-antigravity-nope", label: "N" });
+    assert.deepEqual(await missing.discover({ kind: "global" }), []);
+    // A session for another provider never reaches this source.
+    assert.deepEqual(
+      await custom.discover({ kind: "session", provider: "other", launch: launchCode("") , env: {} }),
+      [],
+    );
+  } finally {
+    if (previous === undefined) delete process.env.PASEO_HOME;
+    else process.env.PASEO_HOME = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});

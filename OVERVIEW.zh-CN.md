@@ -112,7 +112,7 @@ Google 于 2026 年 12 月 1 日更新 Antigravity 服务条款，明确允许�
 
 自定义 Provider 复用主 Provider 的稳定性加固，共享同一套宿主级 `stall-recovery`、`mcp-lazy-proxy` 和 `usage-quota` 设置，不增加设置页面。目录缓存按 Provider ID 隔离；未知包装器仍采用逐目标发现。分身 ID 本身不隔离登录态，独立账号需由包装器／环境配置实现。包装器与代理可接触会话数据和启动环境，只应使用可信实现。
 
-包装器须保留官方 CLI 契约：启动参数包含 `acp`；版本探测会将 `acp` 及后续参数替换为 `--version`，须报告底层 `agy >=1.5.15` 的版本；套餐用量查询则替换为 `-p /usage --output-format json`。两者均保留 `acp` 之前的前缀参数，ACP 标准输出不得混入日志。每个 Provider 都有自己的用量源和启动配置缓存。全局发现只查询主 Provider；自定义 Provider 在 Paseo 提供会话启动信息时查询，缺少信息时不回退到默认账号。同一登录态在不同 Provider 下可能分别显示和查询。自定义 ACP 数据目录防护对每个入口都生效。若包装器不支持用量查询，可用共享开关关闭全部入口的查询。
+包装器须保留官方 CLI 契约：启动参数包含 `acp`；版本探测会将 `acp` 及后续参数替换为 `--version`，须报告底层 `agy >=1.5.15` 的版本；套餐用量查询则替换为 `-p /usage --output-format json`。两者均保留 `acp` 之前的前缀参数，ACP 标准输出不得混入日志。每个 Provider 都有自己的用量源和启动配置缓存。全局发现默认只查询主 Provider。自定义 Provider 可在 `env` 中设置 `BETTER_PASEO_ANTIGRAVITY_HOST_USAGE=1` 加入「主机 → 使用情况」：优先使用 Paseo 提供的启动信息，缺失时读取其在 `config.json` 中的 `command` 与 `env`，绝不回退到默认账号；会话范围内始终查询。同一登录态在不同 Provider 下可能分别显示和查询。自定义 ACP 数据目录防护对每个入口都生效。若包装器不支持用量查询，可用共享开关关闭全部入口的查询。
 
 ## 隐私与边界
 

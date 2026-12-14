@@ -12,7 +12,7 @@ import {
   type UsageSourceRegistration,
 } from "@getpaseo/plugin/server/usage";
 import { stopProcessGroup } from "./process-group";
-import { DEFAULT_PROVIDER_ID } from "./provider-config";
+import { DEFAULT_PROVIDER_ID, HOST_USAGE_ENV, configuredLaunch } from "./provider-config";
 import type { UsageSettingsSnapshot, UsageSettingsStore } from "./settings-store";
 
 const DEFAULT_TIMEOUT_MS = 18_000;
@@ -490,16 +490,25 @@ export class Usage {
       discover: async (scope) => {
         // Only the owning source receives a session launch. Never probe every
         // configured wrapper during host-wide discovery.
-        if (!scope.launch || (scope.kind === "global" ? id !== DEFAULT_PROVIDER_ID : scope.provider !== id))
+        // Opt-in: a custom provider whose env sets HOST_USAGE_ENV=1 also appears in
+        // host-wide usage. Paseo may not supply its launch there, so fall back to the
+        // provider's own config.json entry. Never the main account's launch.
+        let scopedLaunch = scope.launch;
+        if (scope.kind === "global" && id !== DEFAULT_PROVIDER_ID) {
+          scopedLaunch = scope.launch ?? configuredLaunch(id);
+          if (scopedLaunch?.env[HOST_USAGE_ENV] !== "1") return [];
+        } else if (scope.kind !== "global" && scope.provider !== id) {
           return [];
+        }
+        if (!scopedLaunch) return [];
         await this.ensureSettingsLoaded();
         // Synchronous snapshot read after the final await: zero microtask gap before return.
         const snapshot = this.currentSnapshotSync();
         if (!snapshot || !isAllowedSnapshot(snapshot)) return [];
         const launch = {
-          ...scope.launch,
+          ...scopedLaunch,
           env: {
-            ...scope.launch.env,
+            ...scopedLaunch.env,
             ...(scope.kind === "session" ? scope.env : {}),
           },
         };
